@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>HTML Desktop Simulator — Enhanced Edition</title>
+  <style>
+    :root{--bg:#0f1724;--taskbar:#0b1220;--window:#f8fafc;--accent:#3b82f6;--muted:#94a3b8}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial}
+    body{background:linear-gradient(180deg,#0b1220 0%,#081126 60%);color:var(--muted);overflow:hidden}
+
+    /* Desktop & icons */
+    .desktop{position:absolute;inset:0;padding:20px;box-sizing:border-box}
+    .icons{display:grid;grid-template-columns:repeat(auto-fill,100px);gap:14px;align-content:start;width:260px}
+    .icon{cursor:pointer;text-align:center}
+    .icon .tile{width:72px;height:72px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.06);margin:0 auto 6px}
+
+    /* Taskbar */
+    .taskbar{position:fixed;left:0;right:0;bottom:0;height:44px;background:var(--taskbar);display:flex;align-items:center;padding:6px 10px;gap:8px;box-shadow:0 -6px 18px rgba(0,0,0,0.6)}
+    .start{width:36px;height:32px;border-radius:6px;background:rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--window)}
+    .task-icons{display:flex;gap:6px;flex:1}
+    .clock{min-width:86px;text-align:right;color:var(--muted);font-size:13px}
+
+    /* Windows */
+    .window{position:absolute;width:560px;height:360px;background:var(--window);border-radius:8px;box-shadow:0 8px 30px rgba(2,6,23,0.6);overflow:hidden;color:#0b1220;display:flex;flex-direction:column;border:1px solid rgba(11,17,24,0.08)}
+    .titlebar{height:38px;background:#f1f5f9;display:flex;align-items:center;padding:0 8px;gap:8px;cursor:move;flex-shrink:0}
+    .titlebar .left-controls{display:flex;gap:6px;align-items:center}
+    .titlebar .btn-small{height:28px;border-radius:6px;padding:0 8px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:transparent;border:0}
+    .titlebar .title{flex:1;font-weight:600;text-align:center}
+    .controls{display:flex;gap:6px}
+    .btn{width:34px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-weight:700}
+    .content{padding:12px;flex:1;overflow:auto}
+    .start-menu{position:fixed;left:10px;bottom:54px;width:320px;background:#0b1220;border-radius:8px;padding:8px;color:var(--window);box-shadow:0 10px 30px rgba(2,6,23,0.7);display:none}
+    .start-menu.visible{display:block}
+    textarea.notepad{width:100%;height:100%;border:0;outline:none;font-family:monospace;font-size:14px}
+    .terminal{background:#01040a;color:#9be8fb;font-family:monospace;padding:8px;border-radius:6px;min-height:220px;white-space:pre-wrap}
+
+    /* Resizer grips on corners and edges */
+    .resizer{position:absolute;background:transparent}
+    .resizer.ne,.resizer.nw,.resizer.se,.resizer.sw{width:12px;height:12px}
+    .resizer.n,.resizer.s{height:6px;left:0;right:0;cursor:n-resize}
+    .resizer.e,.resizer.w{width:6px;top:0;bottom:0;cursor:e-resize}
+    .resizer.n{top:0}
+    .resizer.s{bottom:0}
+    .resizer.e{right:0}
+    .resizer.w{left:0}
+    .resizer.nw{left:0;top:0;cursor:nwse-resize}
+    .resizer.ne{right:0;top:0;cursor:nesw-resize}
+    .resizer.sw{left:0;bottom:0;cursor:nesw-resize}
+    .resizer.se{right:0;bottom:0;cursor:nwse-resize}
+
+    .hidden{display:none}
+    
+    /* New App Styles */
+    .settings-grid {display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center;}
+    .settings-grid label {font-weight: 500;}
+    .settings-grid input[type="color"] { border: 1px solid #ccc; border-radius: 4px; padding: 2px; cursor: pointer; }
+    .settings-actions { margin-top: 20px; text-align: right; }
+    .settings-actions button { padding: 6px 12px; border-radius: 6px; border: 1px solid #ccc; background-color: #e2e8f0; }
+
+    .game-container { background: #000; display: flex; flex-direction: column; height: 100%; }
+    .game-canvas { flex-grow: 1; image-rendering: pixelated; } /* Makes the pixels sharp */
+    .game-header { color: white; font-family: monospace; padding: 4px 8px; display: flex; justify-content: space-between; }
+
+
+    /* small helpers */
+    button{cursor:pointer}
+  </style>
+</head>
+<body>
+  <div id="desktop" class="desktop">
+    <div class="icons" id="icons">
+      <div class="icon" data-app="files"><div class="tile">📁</div><span>Files</span></div>
+      <div class="icon" data-app="notepad"><div class="tile">📝</div><span>Notepad</span></div>
+      <div class="icon" data-app="terminal"><div class="tile">📟</div><span>Terminal</span></div>
+      <div class="icon" data-app="image"><div class="tile">🖼️</div><span>Image</span></div>
+      <div class="icon" data-app="settings"><div class="tile">⚙️</div><span>Settings</span></div>
+      <div class="icon" data-app="snake"><div class="tile">🐍</div><span>Snake</span></div>
+    </div>
+  </div>
+
+  <div class="taskbar">
+    <div class="start" id="startBtn">☰</div>
+    <div class="task-icons" id="taskIcons"></div>
+    <div class="clock" id="clock"></div>
+  </div>
+
+  <div class="start-menu" id="startMenu">
+    <div class="search"><input placeholder="Search apps..." style="width:100%;background:transparent;border:0;color:inherit;outline:none"></div>
+    <button data-app="notepad">Open Notepad</button>
+    <button data-app="terminal">Open Terminal</button>
+    <button data-app="files">Open Files</button>
+    <button data-app="image">Open Image Viewer</button>
+    <button data-app="settings">Open Settings</button>
+    <button data-app="snake">Open Snake Game</button>
+  </div>
+
+  <template id="win-template">
+    <div class="window" data-win-id="__ID__">
+      <div class="titlebar">
+        <div class="left-controls">
+          <button class="btn-small save-btn" title="Save (Ctrl+S)">💾 Save</button>
+          <button class="btn-small load-btn" title="Load (Ctrl+L)">📂 Load</button>
+        </div>
+        <div class="title">__TITLE__</div>
+        <div class="controls">
+          <div class="btn btn-minimize" title="Minimize">—</div>
+          <div class="btn btn-close" title="Close">✕</div>
+        </div>
+      </div>
+      <div class="content">__CONTENT__</div>
+      <div class="resizer n"></div>
+      <div class="resizer s"></div>
+      <div class="resizer e"></div>
+      <div class="resizer w"></div>
+      <div class="resizer nw"></div>
+      <div class="resizer ne"></div>
+      <div class="resizer sw"></div>
+      <div class="resizer se"></div>
+    </div>
+  </template>
+
+  <script>
+    // --- Basic state and helpers ---
+    const desktop = document.getElementById('desktop');
+    const icons = document.getElementById('icons');
+    const taskIcons = document.getElementById('taskIcons');
+    const startBtn = document.getElementById('startBtn');
+    const startMenu = document.getElementById('startMenu');
+    const clockEl = document.getElementById('clock');
+
+    let z = 10, winCount = 0; const wins = new Map();
+    let lastFocusedWinId = null;
+
+    // Filesystem stored in localStorage as { filename: {type:'text'|'image', data: string} }
+    let FS = JSON.parse(localStorage.getItem('sim_fs') || '{}');
+    function saveFS(){ localStorage.setItem('sim_fs', JSON.stringify(FS)); }
+
+    // clock
+    function updateClock(){ const now = new Date(); clockEl.textContent = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+    updateClock(); setInterval(updateClock, 60_000);
+
+    // start menu toggle
+    startBtn.addEventListener('click', ()=> startMenu.classList.toggle('visible'));
+    desktop.addEventListener('click', ()=> startMenu.classList.remove('visible'));
+
+    // open apps from icons
+    icons.addEventListener('dblclick', e=>{ const ic = e.target.closest('.icon'); if(ic) openApp(ic.dataset.app); });
+    document.querySelectorAll('[data-app]').forEach(b=>b.addEventListener('click', ()=> openApp(b.dataset.app)));
+
+    // --- Window lifecycle ---
+    function openApp(name){
+      const id = ++winCount;
+      const tpl = document.getElementById('win-template').innerHTML;
+      let title = 'App', content = '';
+
+      if(name === 'notepad'){
+        title = 'Notepad';
+        content = `
+          <div style="display:flex;flex-direction:column;height:100%;gap:8px">
+            <textarea class="notepad" placeholder="Type here..."></textarea>
+            <div style="display:flex;gap:8px;justify-content:flex-end"><button class='btn export-btn'>Export to device</button></div>
+          </div>`;
+      }
+      if(name === 'terminal'){
+        title = 'Terminal';
+        content = `<div class='terminal' id='term${id}'></div><input id='input${id}' style='width:100%;border:0;outline:none;background:#01040a;color:#9be8fb;font-family:monospace;padding:6px' placeholder='Type a command and press Enter'>`;
+      }
+      if(name === 'files'){
+        title = 'File Viewer';
+        content = `<div style='display:flex;flex-direction:column;gap:8px'><div id='files${id}' style='max-height:320px;overflow:auto;padding:6px;background:#f8fafc1a;border-radius:6px'></div><div style='display:flex;gap:8px;justify-content:flex-end'><button id='refresh${id}'>Refresh</button><button id='import${id}'>Import from device</button></div></div>`;
+      }
+      if(name === 'image'){
+        title = 'Image Viewer';
+        content = `<div style='display:flex;flex-direction:column;gap:8px'><input type='file' id='imgUpload${id}' accept='image/*'><div id='imgView${id}' style='max-height:420px;overflow:auto;display:flex;align-items:center;justify-content:center'></div></div>`;
+      }
+      if (name === 'settings') {
+        title = 'Settings';
+        content = `
+            <h3>Theme Colors</h3>
+            <div class="settings-grid">
+                <label for="bg-color">Background:</label>
+                <input type="color" id="bg-color" data-var="--bg" value="#0f1724">
+                <label for="taskbar-color">Taskbar:</label>
+                <input type="color" id="taskbar-color" data-var="--taskbar" value="#0b1220">
+                <label for="window-color">Window:</label>
+                <input type="color" id="window-color" data-var="--window" value="#f8fafc">
+                <label for="accent-color">Accent:</label>
+                <input type="color" id="accent-color" data-var="--accent" value="#3b82f6">
+            </div>
+            <div class="settings-actions">
+                <button id="reset-colors-btn">Reset to Defaults</button>
+            </div>`;
+      }
+      if (name === 'snake') {
+        title = 'Snake';
+        content = `
+            <div class="game-container">
+                <div class="game-header">
+                    <span>SCORE: <span id="score${id}">0</span></span>
+                    <span id="status${id}"></span>
+                </div>
+                <canvas id="gameCanvas${id}" class="game-canvas"></canvas>
+            </div>`;
+      }
+
+      const html = tpl.replaceAll('__ID__', id).replaceAll('__TITLE__', title).replaceAll('__CONTENT__', content);
+      const frag = document.createRange().createContextualFragment(html);
+      const win = frag.querySelector('.window');
+      document.body.appendChild(win);
+
+      // initial position
+      win.style.left = Math.max(20, 100 + (id * 24) % (window.innerWidth - 400)) + 'px';
+      win.style.top = Math.max(40, 80 + (id * 16) % (window.innerHeight - 250)) + 'px';
+
+      // focus/track
+      makeDraggable(win);
+      makeResizable(win);
+      focusWindow(win, id);
+
+      // taskbar button
+      const tbtn = document.createElement('div'); tbtn.className = 'btn'; tbtn.textContent = title[0]; tbtn.title = title; tbtn.dataset.winId = id; taskIcons.appendChild(tbtn);
+      tbtn.addEventListener('click', ()=> toggleMinimizeById(id));
+
+      wins.set(id, {win, taskBtn: tbtn, appName: name});
+
+      // wire up top-left save/load
+      const saveBtn = win.querySelector('.save-btn'); const loadBtn = win.querySelector('.load-btn');
+      saveBtn.addEventListener('click', ()=> saveFromWin(id));
+      loadBtn.addEventListener('click', ()=> loadIntoWin(id));
+
+      // controls
+      win.querySelector('.btn-close').addEventListener('click', ()=> { closeWindow(id); });
+      win.querySelector('.btn-minimize').addEventListener('click', ()=> { minimizeWindow(id); });
+
+      // content-specific wiring
+      if(name === 'notepad'){
+        const ta = win.querySelector('textarea.notepad');
+        win.querySelector('.export-btn').addEventListener('click', ()=>{
+          downloadBlob(new Blob([ta.value], {type:'text/plain'}), `note.txt`);
+        });
+      }
+
+      if(name === 'terminal'){
+        const term = win.querySelector(`#term${id}`);
+        const inp = win.querySelector(`#input${id}`);
+        writeTerm(term, 'HTML Terminal v1.0 — type `help` for commands');
+        inp.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ const cmd = inp.value.trim(); inp.value=''; writeTerm(term, '> '+cmd); handleTerminalCmd(cmd, term); } });
+      }
+
+      if(name === 'files'){
+        const area = win.querySelector(`#files${id}`);
+        const refreshBtn = win.querySelector(`#refresh${id}`);
+        const importBtn = win.querySelector(`#import${id}`);
+        refreshFileArea(area);
+        refreshBtn.addEventListener('click', ()=> refreshFileArea(area));
+        importBtn.addEventListener('click', ()=> importFileDialog());
+      }
+
+      if(name === 'image'){
+        const up = win.querySelector(`#imgUpload${id}`);
+        const view = win.querySelector(`#imgView${id}`);
+        up.addEventListener('change', (e)=>{
+          const f = e.target.files[0];
+          if(!f) return;
+          const r = new FileReader(); r.onload = ()=>{
+            const data = r.result; const img = document.createElement('img'); img.src = data; img.style.maxWidth='100%'; view.innerHTML=''; view.appendChild(img);
+            const fname = prompt('Save image as (filename):'); if(fname){ FS[fname] = {type:'image', data}; saveFS(); alert('Saved to virtual FS: '+fname); }
+          }; r.readAsDataURL(f);
+        });
+      }
+        
+      if (name === 'settings') {
+        initSettingsApp(win);
+      }
+        
+      if (name === 'snake') {
+        initSnakeGame(win, id);
+      }
+
+      // clicking window focuses it
+      win.addEventListener('mousedown', ()=> focusWindow(win, id));
+    }
+
+    function closeWindow(id){ const entry = wins.get(id); if(!entry) return; if(entry.gameInterval) clearInterval(entry.gameInterval); entry.win.remove(); entry.taskBtn.remove(); wins.delete(id); if(lastFocusedWinId === id) lastFocusedWinId = null; }
+    function minimizeWindow(id){ const entry = wins.get(id); if(!entry) return; entry.win.style.display = 'none'; }
+    function toggleMinimizeById(id){ const entry = wins.get(id); if(!entry) return; if(entry.win.style.display === 'none') { entry.win.style.display='flex'; focusWindow(entry.win, id);} else { entry.win.style.display='none'; } }
+
+    function focusWindow(win, id){ z += 1; win.style.zIndex = z; win.style.display = 'flex'; lastFocusedWinId = id; }
+
+    // --- Dragging ---
+    function makeDraggable(win){ const title = win.querySelector('.titlebar'); let dragging=false, ox=0, oy=0, sx=0, sy=0; title.addEventListener('mousedown', (e)=>{ dragging=true; focusWindow(win, Number(win.dataset.winId)); ox=e.clientX; oy=e.clientY; const rect = win.getBoundingClientRect(); sx=rect.left; sy=rect.top; e.preventDefault(); }); window.addEventListener('mousemove', (e)=>{ if(!dragging) return; const nx = sx + (e.clientX - ox); const ny = sy + (e.clientY - oy); win.style.left = Math.max(6, Math.min(window.innerWidth - win.offsetWidth - 6, nx)) + 'px'; win.style.top = Math.max(6, Math.min(window.innerHeight - win.offsetHeight - 54, ny)) + 'px'; }); window.addEventListener('mouseup', ()=> dragging=false ); }
+
+    // --- Resizing (edges + corners) ---
+    function makeResizable(win){ const minW = 200, minH = 120; const resizers = win.querySelectorAll('.resizer'); let currentResizer=null; let startX, startY, startW, startH, startLeft, startTop;
+      resizers.forEach(r => {
+        r.addEventListener('mousedown', e => {
+          currentResizer = r; startX = e.clientX; startY = e.clientY; const rect = win.getBoundingClientRect(); startW = rect.width; startH = rect.height; startLeft = rect.left; startTop = rect.top; focusWindow(win, Number(win.dataset.winId)); e.preventDefault();
+        });
+      });
+      window.addEventListener('mousemove', e => {
+        if(!currentResizer) return;
+        const dx = e.clientX - startX; const dy = e.clientY - startY;
+        const cls = currentResizer.classList;
+        let newW = startW, newH = startH, newL = startLeft, newT = startTop;
+        if(cls.contains('e')) newW = Math.max(minW, startW + dx);
+        if(cls.contains('s')) newH = Math.max(minH, startH + dy);
+        if(cls.contains('w')) { newW = Math.max(minW, startW - dx); newL = startLeft + dx; }
+        if(cls.contains('n')) { newH = Math.max(minH, startH - dy); newT = startTop + dy; }
+        win.style.width = newW + 'px'; win.style.height = newH + 'px'; win.style.left = newL + 'px'; win.style.top = newT + 'px';
+      });
+      window.addEventListener('mouseup', ()=> currentResizer = null);
+    }
+
+    // --- Filesystem helpers ---
+    function refreshFileArea(area){ area.innerHTML = ''; const keys = Object.keys(FS); if(keys.length === 0){ area.textContent = '(no files saved)'; return; } keys.forEach(k => { const item = FS[k]; const el = document.createElement('div'); el.style.padding='6px'; el.style.borderRadius='6px'; el.style.cursor='pointer'; el.textContent = `${k} (${item.type})`; el.addEventListener('click', ()=>{ if(item.type==='text'){ openApp('notepad'); setTimeout(()=>{ // find most recent notepad textarea
+          const ta = document.querySelectorAll('textarea.notepad'); if(ta.length) ta[ta.length-1].value = item.data; }, 150); } else if(item.type==='image'){ openApp('image'); setTimeout(()=>{ const imgs = document.querySelectorAll('[id^="imgView"]'); if(imgs.length){ const v = imgs[imgs.length-1]; v.innerHTML = ''; const img = document.createElement('img'); img.src = item.data; img.style.maxWidth='100%'; v.appendChild(img); } }, 150); } }); area.appendChild(el); }); }
+
+    function importFileDialog(){ const input = document.createElement('input'); input.type='file'; input.onchange = e => { const f = e.target.files[0]; if(!f) return; const reader = new FileReader(); reader.onload = ()=>{ const data = reader.result; const name = prompt('Save as filename:'); if(!name) return alert('Cancelled'); if(f.type.startsWith('image/')) FS[name] = {type:'image', data}; else FS[name] = {type:'text', data}; saveFS(); alert('Imported: '+name); } ; reader.readAsDataURL(f); }; input.click(); }
+
+    function saveFromWin(id){ const entry = wins.get(id); if(!entry) return; const win = entry.win; // detect contents
+      const ta = win.querySelector('textarea.notepad'); if(ta){ const name = prompt('Save text as filename:'); if(!name) return; FS[name] = {type:'text', data: ta.value}; saveFS(); alert('Saved: '+name); return; }
+      const imgEl = win.querySelector('img'); if(imgEl && imgEl.src.startsWith('data:')){ const name = prompt('Save image as filename:'); if(!name) return; FS[name] = {type:'image', data: imgEl.src}; saveFS(); alert('Saved image: '+name); return; }
+      // fallback: save desktop screenshot
+      const name = prompt('No obvious file to save — save desktop screenshot as filename:','desktop.png'); if(!name) return; captureDesktopAsFile(name); }
+
+    function loadIntoWin(id){ const entry = wins.get(id); if(!entry) return; const win = entry.win; const keys = Object.keys(FS); if(keys.length === 0){ alert('No files in virtual FS'); return; } const name = prompt('Enter filename to load:\n' + keys.join('\n')); if(!name) return; if(!FS[name]) return alert('Not found'); const item = FS[name]; if(item.type === 'text'){ // open notepad and set content
+        const ta = win.querySelector('textarea.notepad'); if(ta){ ta.value = item.data; } else { openApp('notepad'); setTimeout(()=>{ const ta2 = document.querySelectorAll('textarea.notepad'); if(ta2.length) ta2[ta2.length-1].value = item.data; }, 150); }
+      } else if(item.type === 'image'){ const imgContainer = win.querySelector('[id^="imgView"]'); if(imgContainer){ imgContainer.innerHTML = ''; const img = document.createElement('img'); img.src = item.data; img.style.maxWidth='100%'; imgContainer.appendChild(img); } else { openApp('image'); setTimeout(()=>{ const imgs = document.querySelectorAll('[id^="imgView"]'); if(imgs.length){ imgs[imgs.length-1].innerHTML = ''; const img = document.createElement('img'); img.src = item.data; img.style.maxWidth='100%'; imgs[imgs.length-1].appendChild(img); } }, 150); } }
+    }
+
+    // --- Terminal helpers ---
+    function writeTerm(term, txt){ term.textContent += txt + '\n'; term.scrollTop = term.scrollHeight; }
+    function handleTerminalCmd(cmd, term){ if(!cmd) return; const [command, ...args] = cmd.split(' ');
+      if(command === 'help'){ writeTerm(term, 'Commands: help, ls, cat <file>, open <file>, clear, screenshot'); }
+      else if(command === 'ls'){ Object.keys(FS).forEach(k => writeTerm(term, k)); }
+      else if(command === 'cat'){ const name = args.join(' '); if(FS[name] && FS[name].type==='text') writeTerm(term, FS[name].data); else writeTerm(term, 'Not found or not a text file'); }
+      else if (command === 'open') {
+          const name = args.join(' ');
+          if (!FS[name]) { writeTerm(term, 'File not found: ' + name); return; }
+          const item = FS[name];
+          if (item.type === 'text') {
+              openApp('notepad');
+              setTimeout(() => {
+                  const notepads = document.querySelectorAll('textarea.notepad');
+                  if (notepads.length) notepads[notepads.length - 1].value = item.data;
+              }, 150);
+              writeTerm(term, `Opening ${name} in Notepad...`);
+          } else if (item.type === 'image') {
+              openApp('image');
+              setTimeout(() => {
+                  const viewers = document.querySelectorAll('[id^="imgView"]');
+                  if (viewers.length) {
+                      const viewer = viewers[viewers.length - 1];
+                      viewer.innerHTML = `<img src="${item.data}" style="max-width:100%; max-height:100%;">`;
+                  }
+              }, 150);
+              writeTerm(term, `Opening ${name} in Image Viewer...`);
+          } else {
+              writeTerm(term, 'Cannot open file of this type.');
+          }
+      }
+      else if(command === 'clear'){ term.textContent = ''; }
+      else if(command === 'screenshot'){ captureDesktopAsFile('desktop_screenshot.png'); writeTerm(term, 'Saved desktop_screenshot.png'); }
+      else writeTerm(term, 'Unknown command'); }
+
+    // --- New App Initializers ---
+    function initSettingsApp(win) {
+        const root = document.documentElement;
+        const defaults = { '--bg': '#0f1724', '--taskbar': '#0b1220', '--window': '#f8fafc', '--accent': '#3b82f6' };
+        win.querySelectorAll('input[type="color"]').forEach(input => {
+            const varName = input.dataset.var;
+            input.value = getComputedStyle(root).getPropertyValue(varName).trim();
+            input.addEventListener('input', e => {
+                root.style.setProperty(varName, e.target.value);
+            });
+        });
+        win.querySelector('#reset-colors-btn').addEventListener('click', () => {
+            Object.entries(defaults).forEach(([varName, value]) => {
+                root.style.setProperty(varName, value);
+                win.querySelector(`[data-var="${varName}"]`).value = value;
+            });
+        });
+    }
+
+    function initSnakeGame(win, id) {
+        const canvas = win.querySelector(`#gameCanvas${id}`);
+        const scoreEl = win.querySelector(`#score${id}`);
+        const statusEl = win.querySelector(`#status${id}`);
+        const ctx = canvas.getContext('2d');
+        const gridSize = 20;
+        let snake = [{ x: 10, y: 10 }];
+        let food = {};
+        let direction = 'right';
+        let score = 0;
+        let gameOver = false;
+        let gameLoop;
+        
+        function resizeCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+        }
+        
+        const resizeObserver = new ResizeObserver(resizeCanvas);
+        resizeObserver.observe(canvas);
+        resizeCanvas();
+
+        function placeFood() {
+            food = {
+                x: Math.floor(Math.random() * (canvas.width / gridSize)),
+                y: Math.floor(Math.random() * (canvas.height / gridSize))
+            };
+        }
+
+        function draw() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = 'lime';
+            snake.forEach(segment => {
+                ctx.fillRect(segment.x * gridSize, segment.y * gridSize, gridSize - 1, gridSize - 1);
+            });
+
+            ctx.fillStyle = 'red';
+            ctx.fillRect(food.x * gridSize, food.y * gridSize, gridSize, gridSize);
+        }
+
+        function update() {
+            if (gameOver) return;
+            const head = { ...snake[0] };
+            if (direction === 'up') head.y--;
+            if (direction === 'down') head.y++;
+            if (direction === 'left') head.x--;
+            if (direction === 'right') head.x++;
+            
+            if (head.x < 0 || head.x * gridSize >= canvas.width || head.y < 0 || head.y * gridSize >= canvas.height || snake.some(seg => seg.x === head.x && seg.y === head.y)) {
+                gameOver = true;
+                statusEl.textContent = "GAME OVER! Press R to restart.";
+                return;
+            }
+
+            snake.unshift(head);
+            if (head.x === food.x && head.y === food.y) {
+                score++;
+                scoreEl.textContent = score;
+                placeFood();
+            } else {
+                snake.pop();
+            }
+
+            draw();
+        }
+
+        function handleKey(e) {
+            if (lastFocusedWinId !== id) return; // Only control the focused game
+            if (e.key === 'ArrowUp' && direction !== 'down') direction = 'up';
+            if (e.key === 'ArrowDown' && direction !== 'up') direction = 'down';
+            if (e.key === 'ArrowLeft' && direction !== 'right') direction = 'left';
+            if (e.key === 'ArrowRight' && direction !== 'left') direction = 'right';
+            if (e.key.toLowerCase() === 'r' && gameOver) {
+                snake = [{ x: 10, y: 10 }]; direction = 'right'; score = 0; scoreEl.textContent = 0; gameOver = false; statusEl.textContent = ""; placeFood();
+            }
+        }
+        
+        window.addEventListener('keydown', handleKey);
+        placeFood();
+        gameLoop = setInterval(update, 100);
+        
+        const winEntry = wins.get(id);
+        if (winEntry) {
+            winEntry.gameInterval = gameLoop;
+            winEntry.keyHandler = handleKey;
+        }
+        
+        // Cleanup when window closes
+        const originalClose = win.querySelector('.btn-close').onclick;
+        win.querySelector('.btn-close').onclick = () => {
+            clearInterval(gameLoop);
+            window.removeEventListener('keydown', handleKey);
+            resizeObserver.disconnect();
+            originalClose();
+        };
+    }
+
+    // --- Keyboard shortcuts (global) ---
+    window.addEventListener('keydown', (e)=>{
+      // intercept common browser defaults
+      if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); if(lastFocusedWinId) saveFromWin(lastFocusedWinId); }
+      if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l'){ e.preventDefault(); if(lastFocusedWinId) loadIntoWin(lastFocusedWinId); }
+      // screenshot: PrintScreen key OR Ctrl+P
+      if(e.key === 'PrintScreen' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p')){ e.preventDefault(); const filename = prompt('Save desktop screenshot as filename:','desktop_screenshot.png'); if(filename) captureDesktopAsFile(filename); }
+    });
+
+    // --- Desktop screenshot capture via SVG foreignObject -> canvas -> blob download ---
+    async function captureDesktopAsFile(filename = 'desktop_screenshot.png'){
+      try{
+        const rect = desktop.getBoundingClientRect();
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg'); svg.setAttribute('width', rect.width); svg.setAttribute('height', rect.height);
+        const foreign = document.createElementNS(svgNS, 'foreignObject'); foreign.setAttribute('x', 0); foreign.setAttribute('y', 0); foreign.setAttribute('width', '100%'); foreign.setAttribute('height', '100%');
+        const clone = desktop.cloneNode(true);
+        clone.querySelectorAll('.dragging, .resizer').forEach(n => n.remove());
+        clone.style.transform = 'none'; clone.style.left = '0px'; clone.style.top = '0px';
+        foreign.appendChild(clone);
+        svg.appendChild(foreign);
+        const svgData = new XMLSerializer().serializeToString(svg);
+        const svgBlob = new Blob([svgData], {type: 'image/svg+xml;charset=utf-8'});
+        const url = URL.createObjectURL(svgBlob);
+        const img = new Image();
+        img.onload = () => {
+          try{
+            const canvas = document.createElement('canvas'); canvas.width = rect.width; canvas.height = rect.height; const ctx = canvas.getContext('2d'); ctx.fillStyle = getComputedStyle(document.body).backgroundColor || '#081126'; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.drawImage(img, 0, 0);
+            canvas.toBlob((blob)=>{ if(!blob) return alert('Failed to create screenshot'); downloadBlob(blob, filename); URL.revokeObjectURL(url); }, 'image/png');
+          }catch(err){ console.error(err); alert('Screenshot failed: '+err.message); URL.revokeObjectURL(url); }
+        };
+        img.onerror = (e)=>{ console.error('img load err', e); alert('Unable to render screenshot (cross-origin content may block).'); URL.revokeObjectURL(url); };
+        img.src = url;
+      }catch(err){ console.error(err); alert('Screenshot error: '+err.message); }
+    }
+
+    function downloadBlob(blob, filename){ const a = document.createElement('a'); const url = URL.createObjectURL(blob); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 1000); }
+
+    // --- Utility export/import for entire FS (optional) ---
+    window.exportFS = ()=>{ const data = JSON.stringify(FS); downloadBlob(new Blob([data], {type:'application/json'}), 'sim_fs.json'); };
+    window.importFS = ()=>{ const input = document.createElement('input'); input.type='file'; input.accept='.json'; input.onchange = e=>{ const f = e.target.files[0]; if(!f) return; const r = new FileReader(); r.onload = ()=>{ try{ FS = JSON.parse(r.result); saveFS(); alert('Imported FS'); }catch(err){ alert('Invalid file'); } }; r.readAsText(f); }; input.click(); };
+
+    // --- initial demo windows ---
+    window.addEventListener('load', ()=>{ openApp('files'); openApp('notepad'); });
+
+    // --- Prevent certain default browser behaviors while inside simulator ---
+    window.addEventListener('keydown', (e)=>{
+      if((e.ctrlKey || e.metaKey) && ['s','p','l'].includes(e.key.toLowerCase())){ e.preventDefault(); }
+      if(e.key === 'PrintScreen') e.preventDefault();
+    });
+
+    // expose for debugging
+    window.simFS = FS;
+    window.openApp = openApp;
+  </script>
+</body>
+</html>
